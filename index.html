@@ -2,14 +2,14 @@
 <html lang="sv">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>Bringåsens Skytteklubb – Ungdomsspelet</title>
 <style>
   :root { --grön:#1f5d3a; --grönljus:#2e7d4f; --gul:#f2c230; --mörk:#14201a; --ljus:#f4f1e8; }
   * { box-sizing:border-box; }
   html,body { margin:0; height:100%; background:var(--mörk); color:var(--ljus);
     font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; overflow:hidden; user-select:none; }
-  canvas { display:block; position:fixed; inset:0; cursor:none; }
+  canvas { display:block; position:fixed; inset:0; cursor:none; touch-action:none; -webkit-touch-callout:none; }
   .skärm { position:fixed; inset:0; display:flex; align-items:center; justify-content:center; padding:20px;
     background:radial-gradient(circle at 50% 30%, #24402f 0%, #14201a 70%); z-index:5; }
   .dold { display:none !important; }
@@ -68,20 +68,15 @@
       <button class="val" data-gren="snabb">⏱️ Snabbserie<br><small>10 skott på 30 sekunder</small></button>
     </div>
 
-    <h3>Ställning</h3>
-    <div class="rad" id="ställval">
-      <button class="val vald" data-ställ="stöd">Med stöd<br><small>nybörjare</small></button>
-      <button class="val" data-ställ="fri">Fristående<br><small>svårare – mer svaj</small></button>
-    </div>
-
     <div class="rad">
       <button class="stor" id="starta">Till skjutplatsen ▶</button>
       <button id="visaTopp">🏆 Topplista</button>
     </div>
 
     <div class="hjälp">
-      <b>Sikta</b> med musen · <b>Håll in mellanslag</b> för att hålla andan (sikten blir stilla) ·
-      <b>Klicka</b> för att skjuta · Håll inte andan för länge!
+      <b>Dator:</b> sikta med musen · håll in <b>mellanslag</b> för att hålla andan · <b>klicka</b> för att skjuta.<br>
+      <b>Mobil:</b> dra med fingret var som helst för att sikta · håll <b>ANDAS</b> · tryck <b>SKJUT</b>.<br>
+      Siktet är trögt och svajar – vänta in lugnet. Rör du siktet när du trycker av blir det snett!
     </div>
     <div class="tips" id="tips"></div>
   </div>
@@ -123,7 +118,7 @@ const GRENAR = {
   fall:  { namn:"Fallmål",        skott:5  },
   snabb: { namn:"Snabbserie",     skott:10, tid:30 }
 };
-const STÄLL = { stöd:{ namn:"Med stöd", svaj:0.14, ryck:0.55 }, fri:{ namn:"Fristående", svaj:0.26, ryck:0.85 } };
+const STÄLL = { v2:{ namn:"Klubbnivå", svaj:0.32, ryck:1.1 } };
 const TIPS = [
   "🦺 Säkerhet först: vapnet pekar alltid mot kulfånget.",
   "👂 Hörselskydd på – alltid, även när du bara tittar på.",
@@ -139,7 +134,7 @@ const TIPS = [
 const SB_URL = "https://uiijjqogzdxqfcnzdgpt.supabase.co/rest/v1/";
 const SB_KEY = "sb_publishable_373OOhqt2VS4LES4BXKyRQ_d1jK7qnS";
 const SB_H = { apikey:SB_KEY, Authorization:"Bearer "+SB_KEY, "Content-Type":"application/json" };
-const DBSTÄLL = { stöd:"stod", fri:"fri" };
+const DBSTÄLL = { v2:"v2" };
 async function hämtaTopp(g, s){
   const ordning = "poang.desc,tid.asc.nullslast,skapad.asc";
   const r = await fetch(SB_URL + "topplista?select=namn,poang,tid,skapad&gren=eq." + g + "&stall=eq." + DBSTÄLL[s] + "&order=" + ordning + "&limit=10", { headers:SB_H });
@@ -165,7 +160,7 @@ function storlek(){
   B = innerWidth; H = innerHeight;
   duk.width = B*dpr; duk.height = H*dpr; duk.style.width = B+"px"; duk.style.height = H+"px";
   ctx.setTransform(dpr,0,0,dpr,0,0);
-  R = Math.min(B, H) * 0.36; cx = B/2; cy = H/2 + 10;
+  R = Math.min(B * 0.44, H * 0.36); cx = B/2; cy = H/2 + 10;
 }
 addEventListener("resize", storlek); storlek();
 
@@ -196,7 +191,7 @@ function ljud(typ){
 }
 
 // ---------- Tillstånd ----------
-let gren = "luft", ställ = "stöd", namn = läs("bsk_namn", "");
+let gren = "luft", ställ = "v2", namn = läs("bsk_namn", "");
 let spel = null;           // pågående omgång
 let mus = { x:B/2, y:H/2 };
 let andas = false;          // håller andan?
@@ -216,7 +211,6 @@ function väljKnapp(grupp, attr, setter){
   }));
 }
 väljKnapp($("grenval"), "gren", v => gren = v);
-väljKnapp($("ställval"), "ställ", v => ställ = v);
 
 function visa(id){ ["start","resultat","topp"].forEach(s => $(s).classList.toggle("dold", s !== id)); }
 
@@ -226,8 +220,9 @@ function starta(){
   if (!namn){ $("namn").focus(); $("namn").placeholder = "Skriv ditt namn först!"; return; }
   spara("bsk_namn", namn);
   visa(null);
-  anda = 1; andaHållen = 0; andas = false; svajFaktor = 1;
-  spel = { gren, ställ, träffar:[], skott:0, start:null, slut:null, fas:"nedräkning", nedräkning:3, mål:[] };
+  anda = 1; andaHållen = 0; fingrar.clear(); tangentAndas = false; andas = false; svajFaktor = 1;
+  målp = { x:cx + R*0.6, y:cy + R*0.5 }; sik = { ...målp }; sikV = { x:0, y:0 };
+  spel = { gren, ställ:"v2", träffar:[], skott:0, start:null, slut:null, fas:"nedräkning", nedräkning:3, mål:[] };
   if (gren === "fall"){
     for (let i=0;i<5;i++) spel.mål.push({ fallen:false, anim:0 });
   }
@@ -239,23 +234,56 @@ $("tillMeny").addEventListener("click", () => { $("tips").textContent = TIPS[Mat
 $("namn").addEventListener("keydown", e => { if (e.key === "Enter") starta(); e.stopPropagation(); });
 
 // ---------- Indata ----------
-duk.addEventListener("mousemove", e => { mus.x = e.clientX; mus.y = e.clientY; });
-duk.addEventListener("touchmove", e => { const t=e.touches[0]; mus.x=t.clientX; mus.y=t.clientY-60; e.preventDefault(); }, {passive:false});
-duk.addEventListener("touchstart", e => { const t=e.touches[0]; mus.x=t.clientX; mus.y=t.clientY-60; andas = true; e.preventDefault(); }, {passive:false});
-duk.addEventListener("touchend", e => { andas = false; skjut(); e.preventDefault(); }, {passive:false});
-duk.addEventListener("mousedown", e => { if (e.button === 0) skjut(); });
+let mobil = false;
+let målp = { x:B/2, y:H/2 };          // dit spelaren vill sikta
+let sik = { x:B/2, y:H/2 }, sikV = { x:0, y:0 };  // trögt sikte + fart
+function knappar(){
+  const r = Math.max(40, Math.min(B, H) * 0.095);
+  return { andas:{ x:r+20, y:H-r-24, r }, skjut:{ x:B-r-20, y:H-r-24, r } };
+}
+const inne = (t, k) => Math.hypot(t.clientX-k.x, t.clientY-k.y) <= k.r*1.25;
+const fingrar = new Map();
+function uppdateraAndas(){ andas = [...fingrar.values()].some(f => f.typ === "andas") || tangentAndas; }
+let tangentAndas = false;
+duk.addEventListener("mousemove", e => { if (!mobil){ målp.x = e.clientX; målp.y = e.clientY; } });
+duk.addEventListener("mousedown", e => { if (!mobil && e.button === 0) skjut(); });
+duk.addEventListener("touchstart", e => {
+  mobil = true; e.preventDefault();
+  const k = knappar();
+  for (const t of e.changedTouches){
+    if (inne(t, k.andas)) fingrar.set(t.identifier, { typ:"andas" });
+    else if (inne(t, k.skjut)) { fingrar.set(t.identifier, { typ:"skjut" }); skjut(); }
+    else fingrar.set(t.identifier, { typ:"sikta", x:t.clientX, y:t.clientY });
+  }
+  uppdateraAndas();
+}, { passive:false });
+duk.addEventListener("touchmove", e => {
+  e.preventDefault();
+  for (const t of e.changedTouches){
+    const f = fingrar.get(t.identifier);
+    if (f && f.typ === "sikta"){
+      målp.x = Math.max(0, Math.min(B, målp.x + (t.clientX - f.x) * 0.6));
+      målp.y = Math.max(60, Math.min(H, målp.y + (t.clientY - f.y) * 0.6));
+      f.x = t.clientX; f.y = t.clientY;
+    }
+  }
+}, { passive:false });
+function släpp(e){ e.preventDefault(); for (const t of e.changedTouches) fingrar.delete(t.identifier); uppdateraAndas(); }
+duk.addEventListener("touchend", släpp, { passive:false });
+duk.addEventListener("touchcancel", släpp, { passive:false });
 addEventListener("keydown", e => {
-  if (e.code === "Space"){ andas = true; e.preventDefault(); }
+  if (e.code === "Space"){ tangentAndas = true; uppdateraAndas(); e.preventDefault(); }
   if (e.code === "Escape" && spel){ spel = null; visa("start"); }
 });
-addEventListener("keyup", e => { if (e.code === "Space"){ andas = false; } });
+addEventListener("keyup", e => { if (e.code === "Space"){ tangentAndas = false; uppdateraAndas(); } });
 
-// ---------- Sikte med svaj ----------
+// ---------- Sikte med svaj, drift och puls ----------
 function sikte(t){
-  const s = STÄLL[spel ? spel.ställ : ställ].svaj * R * svajFaktor;
-  const dx = Math.sin(t*0.83)*0.55 + Math.sin(t*2.1+1.3)*0.28 + Math.sin(t*5.3+0.7)*0.1 + Math.sin(t*0.31)*0.2;
-  const dy = Math.cos(t*0.71+0.4)*0.5 + Math.sin(t*1.9+2.1)*0.3 + Math.cos(t*4.7)*0.1 + Math.sin(t*0.27+1)*0.2;
-  return { x: mus.x + dx*s, y: mus.y + dy*s - rekyl*R*0.08 };
+  const s = STÄLL.v2.svaj * R * svajFaktor;
+  const dx = Math.sin(t*0.83)*0.5 + Math.sin(t*2.1+1.3)*0.25 + Math.sin(t*5.3+0.7)*0.12 + Math.sin(t*0.23)*0.35 + Math.sin(t*7.9+2)*0.05;
+  const dy = Math.cos(t*0.71+0.4)*0.45 + Math.sin(t*1.9+2.1)*0.28 + Math.cos(t*4.7)*0.12 + Math.sin(t*0.19+1)*0.35 + Math.cos(t*8.3)*0.05;
+  const puls = Math.exp(-((t*1.2) % 1) * 10) * ring() * 0.35;   // hjärtslag rycker siktet uppåt
+  return { x: sik.x + dx*s, y: sik.y + dy*s - puls - rekyl*R*0.08 };
 }
 
 // ---------- Poäng ----------
@@ -276,8 +304,10 @@ function skjut(){
   if (!spel || spel.fas !== "skjuter") return;
   const t = (performance.now()-tid0)/1000;
   const p = sikte(t);
+  // följ-igenom: rör du siktet när du trycker av följer skottet med
+  p.x += sikV.x * 0.07; p.y += sikV.y * 0.07;
   // avtrycksryck – litet slumpfel, som ett riktigt avtryck
-  const ry = STÄLL[spel.ställ].ryck * ring() * (andas ? 1 : 1.5);
+  const ry = STÄLL.v2.ryck * ring() * (andas ? 1 : 1.6);
   const vinkel = Math.random()*Math.PI*2, längd = Math.abs(Math.random()+Math.random()-1) * ry;
   p.x += Math.cos(vinkel)*längd; p.y += Math.sin(vinkel)*längd;
   ljud("pang"); rekyl = 1;
@@ -347,7 +377,7 @@ function visaResultat(){
       const top = await hämtaTopp(g, s);
       const plats = top.findIndex(p => p.namn.toLowerCase() === namn.toLowerCase() && p.poäng === post.poäng);
       let txt = "";
-      if (bättre(post, före[0])) { txt = "⭐ Nytt klubbrekord i " + GRENAR[g].namn + " (" + STÄLL[s].namn.toLowerCase() + ")!"; ljud("pling"); }
+      if (bättre(post, före[0])) { txt = "⭐ Nytt klubbrekord i " + GRENAR[g].namn + "!"; ljud("pling"); }
       else if (egetFöre && bättre(post, egetFöre)) txt = "💪 Nytt personligt rekord!";
       else if (!egetFöre) txt = "Första resultatet för " + namn + " är sparat!";
       else txt = "Ditt rekord: " + (g==="fall" ? egetFöre.poäng + "/5" : egetFöre.poäng.toFixed(1)) + " – slå det nästa gång!";
@@ -379,10 +409,10 @@ function tabell(lista, g, markera){
 let toppFlik = { g:"luft", s:"stöd" };
 function ritaTopp(){
   const f = $("toppFlikar"); f.innerHTML = "";
-  Object.keys(GRENAR).forEach(g => Object.keys(STÄLL).forEach(s => {
+  Object.keys(GRENAR).forEach(g => ["v2"].forEach(s => {
     const b = document.createElement("button");
     b.className = "val" + (toppFlik.g===g && toppFlik.s===s ? " vald" : "");
-    b.textContent = GRENAR[g].namn + " – " + STÄLL[s].namn.toLowerCase();
+    b.textContent = GRENAR[g].namn;
     b.onclick = () => { toppFlik = { g, s }; ritaTopp(); };
     f.appendChild(b);
   }));
@@ -469,38 +499,50 @@ function ritaSikte(p){
 }
 
 function ritaPanel(t){
-  const g = GRENAR[spel.gren];
-  ctx.fillStyle = "rgba(0,0,0,.55)"; ctx.fillRect(0,0,B,54);
-  ctx.fillStyle = "#f2c230"; ctx.font = "700 20px system-ui"; ctx.textAlign="left"; ctx.textBaseline="middle";
-  ctx.fillText("Bringåsens SK · " + g.namn + " · " + STÄLL[spel.ställ].namn, 16, 27);
-  ctx.textAlign = "right"; ctx.fillStyle = "#f4f1e8";
-  let höger = "Skott " + Math.min(spel.skott, g.skott) + " / " + g.skott;
+  const g = GRENAR[spel.gren], smal = B < 720, ph = smal ? 64 : 54;
+  ctx.fillStyle = "rgba(0,0,0,.6)"; ctx.fillRect(0,0,B,ph);
+  ctx.textBaseline="middle";
+  let höger = "Skott " + Math.min(spel.skott, g.skott) + "/" + g.skott;
   if (spel.gren !== "fall"){
-    const s = spel.träffar.reduce((a,b)=>a+b.v,0);
-    höger += "   Summa " + s.toFixed(1);
+    höger += "  Summa " + spel.träffar.reduce((a,b)=>a+b.v,0).toFixed(1);
     const sist = spel.träffar[spel.träffar.length-1];
-    if (sist) höger += "   Senast " + sist.v.toFixed(1);
-  } else {
-    höger += "   Träffar " + spel.mål.filter(m=>m.fallen).length;
-  }
+    if (sist) höger += "  Senast " + sist.v.toFixed(1);
+  } else höger += "  Träffar " + spel.mål.filter(m=>m.fallen).length;
   if (spel.start){
     const sek = ((spel.slut || performance.now()) - spel.start)/1000;
-    if (spel.gren === "snabb") höger += "   ⏱ " + Math.max(0, g.tid - sek).toFixed(1) + " s";
-    else if (spel.gren === "fall") höger += "   ⏱ " + sek.toFixed(1) + " s";
+    if (spel.gren === "snabb") höger += "  ⏱ " + Math.max(0, g.tid - sek).toFixed(1) + " s";
+    else if (spel.gren === "fall") höger += "  ⏱ " + sek.toFixed(1) + " s";
   }
-  ctx.fillText(höger, B-16, 27);
+  ctx.fillStyle = "#f2c230"; ctx.font = "700 " + (smal?15:20) + "px system-ui"; ctx.textAlign="left";
+  ctx.fillText("Bringåsens SK · " + g.namn, 12, smal ? 18 : 27);
+  ctx.fillStyle = "#f4f1e8"; ctx.font = "600 " + (smal?15:18) + "px system-ui";
+  if (smal) ctx.fillText(höger, 12, 44); else { ctx.textAlign = "right"; ctx.fillText(höger, B-16, 27); }
 
   // andningsmätare
-  const bx = 16, by = H-40, bw = Math.min(260, B*0.35), bh = 16;
-  ctx.fillStyle = "rgba(0,0,0,.55)"; ctx.fillRect(bx-6, by-28, bw+12, bh+40);
-  ctx.fillStyle = "#f4f1e8"; ctx.font = "600 14px system-ui"; ctx.textAlign="left";
-  ctx.fillText(andas ? (anda > 0.25 ? "Håller andan…" : "Andas! Släpp mellanslag") : "Andning (håll in mellanslag)", bx, by-14);
+  const bw = mobil ? Math.min(220, B*0.5) : Math.min(260, B*0.35), bh = 14;
+  const bx = mobil ? (B-bw)/2 : 16, by = mobil ? ph + 30 : H-40;
+  ctx.fillStyle = "rgba(0,0,0,.55)"; ctx.fillRect(bx-6, by-26, bw+12, bh+34);
+  ctx.fillStyle = "#f4f1e8"; ctx.font = "600 13px system-ui"; ctx.textAlign="left";
+  ctx.fillText(andas ? (anda > 0.25 ? "Håller andan…" : "Andas! Släpp") : (mobil ? "Andning" : "Andning (håll in mellanslag)"), bx, by-13);
   ctx.fillStyle = "#333"; ctx.fillRect(bx, by, bw, bh);
   ctx.fillStyle = anda > 0.5 ? "#4caf50" : anda > 0.25 ? "#f2c230" : "#e05050";
   ctx.fillRect(bx, by, bw*anda, bh);
 
-  ctx.textAlign="right"; ctx.fillStyle="rgba(244,241,232,.6)"; ctx.font="13px system-ui";
-  ctx.fillText("Esc = avbryt", B-16, H-16);
+  if (mobil){
+    const k = knappar();
+    const knapp = (o, text, färg, tryckt) => {
+      ctx.beginPath(); ctx.arc(o.x, o.y, o.r, 0, Math.PI*2);
+      ctx.fillStyle = tryckt ? färg : "rgba(0,0,0,.55)"; ctx.fill();
+      ctx.lineWidth = 3; ctx.strokeStyle = färg; ctx.stroke();
+      ctx.fillStyle = tryckt ? "#111" : "#f4f1e8"; ctx.font = "800 " + Math.round(o.r*0.36) + "px system-ui"; ctx.textAlign = "center";
+      ctx.fillText(text, o.x, o.y + 1);
+    };
+    knapp(k.andas, "ANDAS", "#4caf50", andas);
+    knapp(k.skjut, "SKJUT", "#e05050", [...fingrar.values()].some(f => f.typ === "skjut"));
+  } else {
+    ctx.textAlign="right"; ctx.fillStyle="rgba(244,241,232,.6)"; ctx.font="13px system-ui";
+    ctx.fillText("Esc = avbryt", B-16, H-16);
+  }
 }
 
 function ritaNedräkning(){
@@ -510,7 +552,8 @@ function ritaNedräkning(){
   ctx.font = "800 " + (R*0.25) + "px system-ui";
   ctx.fillText(n > 0 ? (n===3 ? "Ladda" : n===2 ? "Klart?" : "Eld!") : "Eld!", cx, cy);
   ctx.font = "500 18px system-ui"; ctx.fillStyle = "#f4f1e8";
-  ctx.fillText("Håll in mellanslag för att hålla andan – klicka för att skjuta", cx, cy + R*0.25);
+  ctx.font = "500 " + (B < 720 ? 14 : 18) + "px system-ui";
+  ctx.fillText(mobil ? "Dra för att sikta · håll ANDAS · tryck SKJUT" : "Håll in mellanslag för att hålla andan – klicka för att skjuta", cx, cy + R*0.25);
 }
 
 // ---------- Spel-loop ----------
@@ -522,17 +565,20 @@ function loop(nu){
     // andning
     if (andas && anda > 0){
       andaHållen += dt;
-      anda = Math.max(0, anda - dt/5.5);
+      anda = Math.max(0, anda - dt/4.5);
     } else {
       andaHållen = Math.max(0, andaHållen - dt*2);
       anda = Math.min(1, anda + dt/3.5);
     }
     let mål;
-    if (andas && anda > 0.25) mål = 0.5;             // stilla
+    if (andas && anda > 0.25) mål = 0.45;            // lugnare
     else if (andas) mål = 1.9;                         // slut på luft – darrar
     else mål = 1 + (1-anda)*0.6;                       // andas normalt
     svajFaktor += (mål - svajFaktor) * Math.min(1, dt*3);
     rekyl = Math.max(0, rekyl - dt*6);
+    const k = Math.min(1, dt*4.5), gx = sik.x, gy = sik.y;
+    sik.x += (målp.x - sik.x) * k; sik.y += (målp.y - sik.y) * k;
+    if (dt > 0){ sikV.x = sikV.x*0.7 + ((sik.x-gx)/dt)*0.3; sikV.y = sikV.y*0.7 + ((sik.y-gy)/dt)*0.3; }
 
     if (spel.fas === "nedräkning"){
       const före = Math.ceil(spel.nedräkning);
