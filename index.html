@@ -1,0 +1,560 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bringåsens Skytteklubb – Ungdomsspelet</title>
+<style>
+  :root { --grön:#1f5d3a; --grönljus:#2e7d4f; --gul:#f2c230; --mörk:#14201a; --ljus:#f4f1e8; }
+  * { box-sizing:border-box; }
+  html,body { margin:0; height:100%; background:var(--mörk); color:var(--ljus);
+    font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; overflow:hidden; user-select:none; }
+  canvas { display:block; position:fixed; inset:0; cursor:none; }
+  .skärm { position:fixed; inset:0; display:flex; align-items:center; justify-content:center; padding:20px;
+    background:radial-gradient(circle at 50% 30%, #24402f 0%, #14201a 70%); z-index:5; }
+  .dold { display:none !important; }
+  .kort { width:min(720px,100%); background:rgba(0,0,0,.35); border:2px solid var(--grönljus); border-radius:18px;
+    padding:28px 32px; text-align:center; box-shadow:0 10px 40px rgba(0,0,0,.5); max-height:100%; overflow:auto; }
+  h1 { margin:0 0 4px; font-size:clamp(26px,4vw,40px); color:var(--gul); letter-spacing:.5px; }
+  h2 { margin:0 0 18px; font-weight:500; font-size:18px; opacity:.85; }
+  h3 { margin:18px 0 8px; color:var(--gul); }
+  .märke { width:84px; height:84px; margin:0 auto 10px; }
+  input[type=text] { font-size:20px; padding:10px 14px; border-radius:10px; border:2px solid var(--grönljus);
+    background:#0d1712; color:var(--ljus); width:min(320px,100%); text-align:center; }
+  .rad { display:flex; gap:12px; justify-content:center; flex-wrap:wrap; margin:14px 0; }
+  button { font-size:18px; padding:12px 20px; border-radius:12px; border:none; cursor:pointer; font-weight:600;
+    background:var(--grönljus); color:white; transition:transform .08s, background .2s; }
+  button:hover { background:#3a9a62; transform:translateY(-1px); }
+  button.val { background:#33403a; }
+  button.val.vald { background:var(--gul); color:#1b1b1b; }
+  button.stor { font-size:22px; padding:14px 34px; background:var(--gul); color:#1b1b1b; }
+  .tips { margin-top:16px; font-size:15px; opacity:.85; background:rgba(255,255,255,.06); padding:10px 14px; border-radius:10px; }
+  .hjälp { font-size:14px; opacity:.75; margin-top:10px; line-height:1.5; }
+  table { margin:0 auto; border-collapse:collapse; min-width:260px; }
+  td,th { padding:4px 12px; text-align:left; }
+  th { color:var(--gul); font-weight:600; }
+  tr:nth-child(odd) td { background:rgba(255,255,255,.04); }
+  .resultat { font-size:46px; font-weight:800; color:var(--gul); margin:6px 0; }
+  .serie { font-family: ui-monospace, Menlo, monospace; font-size:16px; opacity:.9; }
+  .nyttrekord { color:#7CFF9B; font-weight:700; font-size:20px; }
+  .flikar { display:flex; gap:6px; justify-content:center; flex-wrap:wrap; margin-bottom:8px; }
+  .flikar button { font-size:14px; padding:6px 10px; }
+</style>
+</head>
+<body>
+
+<canvas id="duk"></canvas>
+
+<!-- STARTSKÄRM -->
+<div class="skärm" id="start">
+  <div class="kort">
+    <svg class="märke" viewBox="0 0 100 100" aria-hidden="true">
+      <circle cx="50" cy="50" r="46" fill="#f4f1e8" stroke="#f2c230" stroke-width="4"/>
+      <circle cx="50" cy="50" r="34" fill="#14201a"/>
+      <circle cx="50" cy="50" r="24" fill="none" stroke="#f4f1e8" stroke-width="2"/>
+      <circle cx="50" cy="50" r="14" fill="none" stroke="#f4f1e8" stroke-width="2"/>
+      <circle cx="50" cy="50" r="5" fill="#f2c230"/>
+    </svg>
+    <h1>Bringåsens Skytteklubb</h1>
+    <h2>Ungdomsspelet – träna sikte, andning och avtryck</h2>
+
+    <input type="text" id="namn" maxlength="20" placeholder="Skriv ditt namn">
+    <div class="hjälp" style="margin-top:6px">Namnet syns på klubbens gemensamma topplista – använd förnamn eller smeknamn.</div>
+
+    <h3>Gren</h3>
+    <div class="rad" id="grenval">
+      <button class="val vald" data-gren="luft">🎯 Luftgevär 10 m<br><small>10 skott, tiondelar</small></button>
+      <button class="val" data-gren="fall">⚫ Fallmål<br><small>5 mål, 5 skott, på tid</small></button>
+      <button class="val" data-gren="snabb">⏱️ Snabbserie<br><small>10 skott på 30 sekunder</small></button>
+    </div>
+
+    <h3>Ställning</h3>
+    <div class="rad" id="ställval">
+      <button class="val vald" data-ställ="stöd">Med stöd<br><small>nybörjare</small></button>
+      <button class="val" data-ställ="fri">Fristående<br><small>svårare – mer svaj</small></button>
+    </div>
+
+    <div class="rad">
+      <button class="stor" id="starta">Till skjutplatsen ▶</button>
+      <button id="visaTopp">🏆 Topplista</button>
+    </div>
+
+    <div class="hjälp">
+      <b>Sikta</b> med musen · <b>Håll in mellanslag</b> för att hålla andan (sikten blir stilla) ·
+      <b>Klicka</b> för att skjuta · Håll inte andan för länge!
+    </div>
+    <div class="tips" id="tips"></div>
+  </div>
+</div>
+
+<!-- RESULTATSKÄRM -->
+<div class="skärm dold" id="resultat">
+  <div class="kort">
+    <h1 id="resRubrik">Bra skjutet!</h1>
+    <div class="resultat" id="resPoäng"></div>
+    <div class="serie" id="resSerie"></div>
+    <div id="resRekord"></div>
+    <h3>Topplista</h3>
+    <div id="resTopp"></div>
+    <div class="rad">
+      <button class="stor" id="igen">Skjut igen</button>
+      <button id="tillMeny">Meny</button>
+    </div>
+  </div>
+</div>
+
+<!-- TOPPLISTA -->
+<div class="skärm dold" id="topp">
+  <div class="kort">
+    <h1>🏆 Topplista</h1>
+    <div class="flikar" id="toppFlikar"></div>
+    <div id="toppTabell"></div>
+    <div class="rad">
+      <button id="toppTillbaka">Tillbaka</button>
+    </div>
+  </div>
+</div>
+
+<script>
+"use strict";
+// ---------- Grundinställningar ----------
+const GRENAR = {
+  luft:  { namn:"Luftgevär 10 m", skott:10 },
+  fall:  { namn:"Fallmål",        skott:5  },
+  snabb: { namn:"Snabbserie",     skott:10, tid:30 }
+};
+const STÄLL = { stöd:{ namn:"Med stöd", svaj:0.14, ryck:0.55 }, fri:{ namn:"Fristående", svaj:0.26, ryck:0.85 } };
+const TIPS = [
+  "🦺 Säkerhet först: vapnet pekar alltid mot kulfånget.",
+  "👂 Hörselskydd på – alltid, även när du bara tittar på.",
+  "🫁 Andas ut lugnt, håll andan en kort stund och tryck av mjukt.",
+  "☝️ Fingret ligger utanför varbygeln tills du är redo att skjuta.",
+  "🎯 Träffar du lite åt samma håll hela tiden? Då är det något i ställningen – inte i siktet.",
+  "😌 Ett dåligt skott är redan skjutet. Fokusera på nästa!",
+  "🧠 Proffsen tänker inte på tian – de tänker på ett bra avtryck.",
+  "🛑 Hör du ”Eld upphör” slutar alla skjuta direkt."
+];
+
+// ---------- Gemensam topplista (Supabase) ----------
+const SB_URL = "https://uiijjqogzdxqfcnzdgpt.supabase.co/rest/v1/";
+const SB_KEY = "sb_publishable_373OOhqt2VS4LES4BXKyRQ_d1jK7qnS";
+const SB_H = { apikey:SB_KEY, Authorization:"Bearer "+SB_KEY, "Content-Type":"application/json" };
+const DBSTÄLL = { stöd:"stod", fri:"fri" };
+async function hämtaTopp(g, s){
+  const ordning = "poang.desc,tid.asc.nullslast,skapad.asc";
+  const r = await fetch(SB_URL + "topplista?select=namn,poang,tid,skapad&gren=eq." + g + "&stall=eq." + DBSTÄLL[s] + "&order=" + ordning + "&limit=10", { headers:SB_H });
+  if (!r.ok) throw new Error("hämta");
+  return (await r.json()).map(p => ({ namn:p.namn, poäng:+p.poang, tid:p.tid==null?null:+p.tid, datum:new Date(p.skapad).toLocaleDateString("sv-SE") }));
+}
+async function hämtaEget(g, s, n){
+  const r = await fetch(SB_URL + "topplista?select=poang,tid&gren=eq." + g + "&stall=eq." + DBSTÄLL[s] + "&namn=ilike." + encodeURIComponent(n.replace(/[%_*]/g,"")), { headers:SB_H });
+  if (!r.ok) return null; const d = await r.json(); return d[0] ? { poäng:+d[0].poang, tid:d[0].tid==null?null:+d[0].tid } : null;
+}
+async function sparaResultat(g, s, p){
+  const r = await fetch(SB_URL + "resultat", { method:"POST", headers:{ ...SB_H, Prefer:"return=minimal" },
+    body: JSON.stringify({ namn:p.namn, gren:g, stall:DBSTÄLL[s], poang:p.poäng, tid:p.tid ?? null }) });
+  if (!r.ok) throw new Error("spara");
+}
+
+// ---------- Hjälpfunktioner ----------
+const $ = id => document.getElementById(id);
+const duk = $("duk"), ctx = duk.getContext("2d");
+let B = 0, H = 0, R = 0, cx = 0, cy = 0, dpr = 1;
+function storlek(){
+  dpr = window.devicePixelRatio || 1;
+  B = innerWidth; H = innerHeight;
+  duk.width = B*dpr; duk.height = H*dpr; duk.style.width = B+"px"; duk.style.height = H+"px";
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  R = Math.min(B, H) * 0.36; cx = B/2; cy = H/2 + 10;
+}
+addEventListener("resize", storlek); storlek();
+
+function läs(k, std){ try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : std; } catch(e){ return std; } }
+function spara(k, v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch(e){} }
+
+// ---------- Ljud ----------
+let ac = null;
+function ljud(typ){
+  try {
+    if (!ac) ac = new (window.AudioContext || window.webkitAudioContext)();
+    const t = ac.currentTime;
+    if (typ === "pang"){
+      const len = 0.12, buf = ac.createBuffer(1, ac.sampleRate*len, ac.sampleRate), d = buf.getChannelData(0);
+      for (let i=0;i<d.length;i++) d[i] = (Math.random()*2-1) * Math.pow(1 - i/d.length, 4);
+      const s = ac.createBufferSource(); s.buffer = buf;
+      const f = ac.createBiquadFilter(); f.type="lowpass"; f.frequency.value = 2200;
+      const g = ac.createGain(); g.gain.value = 0.5;
+      s.connect(f).connect(g).connect(ac.destination); s.start(t);
+    } else {
+      const o = ac.createOscillator(), g = ac.createGain();
+      o.type = typ==="pling" ? "triangle" : "sine";
+      o.frequency.value = typ==="pling" ? 1320 : typ==="pip" ? 880 : 520;
+      g.gain.setValueAtTime(0.25, t); g.gain.exponentialRampToValueAtTime(0.001, t + (typ==="pling"?0.5:0.2));
+      o.connect(g).connect(ac.destination); o.start(t); o.stop(t+0.55);
+    }
+  } catch(e){}
+}
+
+// ---------- Tillstånd ----------
+let gren = "luft", ställ = "stöd", namn = läs("bsk_namn", "");
+let spel = null;           // pågående omgång
+let mus = { x:B/2, y:H/2 };
+let andas = false;          // håller andan?
+let anda = 1;               // syre 0..1
+let andaHållen = 0;         // sekunder andan hållits
+let svajFaktor = 1;
+let rekyl = 0;
+let tid0 = performance.now();
+
+$("namn").value = namn;
+$("tips").textContent = TIPS[Math.floor(Math.random()*TIPS.length)];
+
+function väljKnapp(grupp, attr, setter){
+  grupp.querySelectorAll("button").forEach(b => b.addEventListener("click", () => {
+    grupp.querySelectorAll("button").forEach(x => x.classList.remove("vald"));
+    b.classList.add("vald"); setter(b.dataset[attr]); ljud("klick");
+  }));
+}
+väljKnapp($("grenval"), "gren", v => gren = v);
+väljKnapp($("ställval"), "ställ", v => ställ = v);
+
+function visa(id){ ["start","resultat","topp"].forEach(s => $(s).classList.toggle("dold", s !== id)); }
+
+// ---------- Starta omgång ----------
+function starta(){
+  namn = ($("namn").value || "").replace(/\s+/g," ").trim().slice(0,20);
+  if (!namn){ $("namn").focus(); $("namn").placeholder = "Skriv ditt namn först!"; return; }
+  spara("bsk_namn", namn);
+  visa(null);
+  anda = 1; andaHållen = 0; andas = false; svajFaktor = 1;
+  spel = { gren, ställ, träffar:[], skott:0, start:null, slut:null, fas:"nedräkning", nedräkning:3, mål:[] };
+  if (gren === "fall"){
+    for (let i=0;i<5;i++) spel.mål.push({ fallen:false, anim:0 });
+  }
+  ljud("pip");
+}
+$("starta").addEventListener("click", starta);
+$("igen").addEventListener("click", starta);
+$("tillMeny").addEventListener("click", () => { $("tips").textContent = TIPS[Math.floor(Math.random()*TIPS.length)]; visa("start"); });
+$("namn").addEventListener("keydown", e => { if (e.key === "Enter") starta(); e.stopPropagation(); });
+
+// ---------- Indata ----------
+duk.addEventListener("mousemove", e => { mus.x = e.clientX; mus.y = e.clientY; });
+duk.addEventListener("touchmove", e => { const t=e.touches[0]; mus.x=t.clientX; mus.y=t.clientY-60; e.preventDefault(); }, {passive:false});
+duk.addEventListener("touchstart", e => { const t=e.touches[0]; mus.x=t.clientX; mus.y=t.clientY-60; andas = true; e.preventDefault(); }, {passive:false});
+duk.addEventListener("touchend", e => { andas = false; skjut(); e.preventDefault(); }, {passive:false});
+duk.addEventListener("mousedown", e => { if (e.button === 0) skjut(); });
+addEventListener("keydown", e => {
+  if (e.code === "Space"){ andas = true; e.preventDefault(); }
+  if (e.code === "Escape" && spel){ spel = null; visa("start"); }
+});
+addEventListener("keyup", e => { if (e.code === "Space"){ andas = false; } });
+
+// ---------- Sikte med svaj ----------
+function sikte(t){
+  const s = STÄLL[spel ? spel.ställ : ställ].svaj * R * svajFaktor;
+  const dx = Math.sin(t*0.83)*0.55 + Math.sin(t*2.1+1.3)*0.28 + Math.sin(t*5.3+0.7)*0.1 + Math.sin(t*0.31)*0.2;
+  const dy = Math.cos(t*0.71+0.4)*0.5 + Math.sin(t*1.9+2.1)*0.3 + Math.cos(t*4.7)*0.1 + Math.sin(t*0.27+1)*0.2;
+  return { x: mus.x + dx*s, y: mus.y + dy*s - rekyl*R*0.08 };
+}
+
+// ---------- Poäng ----------
+const ring = () => R/10;
+function luftPoäng(x, y){
+  const d = Math.hypot(x-cx, y-cy);
+  const v = 11 - d/ring();
+  if (v < 1) return 0;
+  return Math.min(10.9, Math.floor(v*10)/10);
+}
+function fallPositioner(){
+  const r = R*0.11, gap = r*2.7, start = cx - gap*2;
+  return [0,1,2,3,4].map(i => ({ x:start + i*gap, y:cy, r }));
+}
+
+// ---------- Skjuta ----------
+function skjut(){
+  if (!spel || spel.fas !== "skjuter") return;
+  const t = (performance.now()-tid0)/1000;
+  const p = sikte(t);
+  // avtrycksryck – litet slumpfel, som ett riktigt avtryck
+  const ry = STÄLL[spel.ställ].ryck * ring() * (andas ? 1 : 1.5);
+  const vinkel = Math.random()*Math.PI*2, längd = Math.abs(Math.random()+Math.random()-1) * ry;
+  p.x += Math.cos(vinkel)*längd; p.y += Math.sin(vinkel)*längd;
+  ljud("pang"); rekyl = 1;
+  spel.skott++;
+  if (spel.gren === "fall"){
+    let träff = false;
+    fallPositioner().forEach((m,i) => {
+      if (!spel.mål[i].fallen && Math.hypot(p.x-m.x, p.y-m.y) <= m.r){ spel.mål[i].fallen = true; träff = true; setTimeout(()=>ljud("pling"), 90); }
+    });
+    spel.träffar.push({ x:p.x-cx, y:p.y-cy, träff });
+    const alla = spel.mål.every(m => m.fallen);
+    if (spel.skott >= GRENAR.fall.skott || alla) avsluta();
+  } else {
+    const v = luftPoäng(p.x, p.y);
+    spel.träffar.push({ x:(p.x-cx)/R, y:(p.y-cy)/R, v });
+    if (spel.skott >= GRENAR[spel.gren].skott) avsluta();
+  }
+  // lite andhämtning efter varje skott
+  andaHållen = Math.max(0, andaHållen - 0.5);
+}
+
+function avsluta(){
+  if (!spel || spel.fas === "klar") return;
+  spel.fas = "klar"; spel.slut = performance.now();
+  setTimeout(visaResultat, 900);
+}
+
+// ---------- Resultat & topplista ----------
+function nyckel(g, s){ return "bsk_topp_" + g + "_" + s; }
+function sorteraFall(a,b){ return b.poäng - a.poäng || a.tid - b.tid; }
+
+function visaResultat(){
+  if (!spel) return;
+  const g = spel.gren, s = spel.ställ;
+  let post, rubrik, poängText, serie = "";
+  const tid = ((spel.slut - spel.start)/1000);
+  if (g === "fall"){
+    const n = spel.mål.filter(m => m.fallen).length;
+    post = { namn, poäng:n, tid:+tid.toFixed(1), datum:new Date().toLocaleDateString("sv-SE") };
+    poängText = n + " / 5 mål";
+    serie = "Tid: " + tid.toFixed(1) + " s · Skott: " + spel.skott;
+    rubrik = n === 5 ? "Fullt hus! 🎉" : n >= 3 ? "Bra skjutet!" : "Fortsätt träna – det kommer!";
+  } else {
+    const summa = spel.träffar.reduce((a,b) => a + b.v, 0);
+    const hel = spel.träffar.reduce((a,b) => a + Math.floor(b.v), 0);
+    post = { namn, poäng:+summa.toFixed(1), hel, datum:new Date().toLocaleDateString("sv-SE") };
+    if (g === "snabb") post.tid = +tid.toFixed(1);
+    poängText = summa.toFixed(1) + " p";
+    serie = "Heltal: " + hel + " · Skott: " + spel.träffar.map(t => t.v.toFixed(1)).join("  ");
+    if (g === "snabb" && spel.träffar.length < 10) serie += "<br>Tiden tog slut – " + (10 - spel.träffar.length) + " skott hann du inte skjuta.";
+    const snitt = spel.träffar.length ? summa/spel.träffar.length : 0;
+    rubrik = snitt >= 10 ? "Mästarklass! 🏅" : snitt >= 9 ? "Riktigt vasst!" : snitt >= 7.5 ? "Bra skjutet!" : "Fortsätt träna – det kommer!";
+  }
+  $("resRubrik").textContent = rubrik;
+  $("resPoäng").textContent = poängText;
+  $("resSerie").innerHTML = serie;
+  $("resRekord").innerHTML = "";
+  $("resTopp").innerHTML = "<p>Sparar och hämtar topplistan…</p>";
+  spel = null;
+  visa("resultat");
+  (async () => {
+    const bättre = (a, b) => !b || a.poäng > b.poäng || (a.poäng === b.poäng && (a.tid ?? 1e9) < (b.tid ?? 1e9));
+    try {
+      const före = await hämtaTopp(g, s);
+      const egetFöre = await hämtaEget(g, s, namn);
+      await sparaResultat(g, s, post);
+      const top = await hämtaTopp(g, s);
+      const plats = top.findIndex(p => p.namn.toLowerCase() === namn.toLowerCase() && p.poäng === post.poäng);
+      let txt = "";
+      if (bättre(post, före[0])) { txt = "⭐ Nytt klubbrekord i " + GRENAR[g].namn + " (" + STÄLL[s].namn.toLowerCase() + ")!"; ljud("pling"); }
+      else if (egetFöre && bättre(post, egetFöre)) txt = "💪 Nytt personligt rekord!";
+      else if (!egetFöre) txt = "Första resultatet för " + namn + " är sparat!";
+      else txt = "Ditt rekord: " + (g==="fall" ? egetFöre.poäng + "/5" : egetFöre.poäng.toFixed(1)) + " – slå det nästa gång!";
+      if (plats >= 0 && !txt.startsWith("⭐")) txt += " Du ligger på plats " + (plats+1) + " på topplistan.";
+      const div = document.createElement("div"); div.className = "nyttrekord"; div.textContent = txt;
+      $("resRekord").replaceChildren(div);
+      $("resTopp").innerHTML = tabell(top, g, plats);
+    } catch(e) {
+      $("resTopp").innerHTML = "<p>Kunde inte nå topplistan just nu – kolla internet. Resultatet sparades inte.</p>";
+    }
+  })();
+  return;
+}
+
+function esc(s){ return String(s).replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c])); }
+function tabell(lista, g, markera){
+  if (!lista.length) return "<p>Inga resultat än – bli först!</p>";
+  const harTid = g !== "luft";
+  let h = "<table><tr><th>#</th><th>Namn</th><th>" + (g==="fall"?"Mål":"Poäng") + "</th>" + (harTid?"<th>Tid</th>":"") + "<th>Datum</th></tr>";
+  lista.forEach((p,i) => {
+    const stil = i === markera ? ' style="color:#7CFF9B;font-weight:700"' : "";
+    h += "<tr" + stil + "><td>" + (i===0?"🥇":i===1?"🥈":i===2?"🥉":(i+1)) + "</td><td>" + esc(p.namn) + "</td><td>" +
+      (g==="fall" ? p.poäng + "/5" : p.poäng.toFixed(1)) + "</td>" + (harTid ? "<td>" + (p.tid!=null ? p.tid.toFixed(1)+" s" : "–") + "</td>" : "") +
+      "<td>" + esc(p.datum||"") + "</td></tr>";
+  });
+  return h + "</table>";
+}
+
+let toppFlik = { g:"luft", s:"stöd" };
+function ritaTopp(){
+  const f = $("toppFlikar"); f.innerHTML = "";
+  Object.keys(GRENAR).forEach(g => Object.keys(STÄLL).forEach(s => {
+    const b = document.createElement("button");
+    b.className = "val" + (toppFlik.g===g && toppFlik.s===s ? " vald" : "");
+    b.textContent = GRENAR[g].namn + " – " + STÄLL[s].namn.toLowerCase();
+    b.onclick = () => { toppFlik = { g, s }; ritaTopp(); };
+    f.appendChild(b);
+  }));
+  $("toppTabell").innerHTML = "<p>Hämtar…</p>";
+  const f0 = { ...toppFlik };
+  hämtaTopp(f0.g, f0.s).then(l => { if (f0.g===toppFlik.g && f0.s===toppFlik.s) $("toppTabell").innerHTML = tabell(l, f0.g, -1); })
+    .catch(() => { $("toppTabell").innerHTML = "<p>Kunde inte nå topplistan just nu.</p>"; });
+}
+$("visaTopp").addEventListener("click", () => { toppFlik = { g:gren, s:ställ }; ritaTopp(); visa("topp"); });
+$("toppTillbaka").addEventListener("click", () => visa("start"));
+
+
+// ---------- Ritning ----------
+function ritaBana(){
+  // skjutbana: väggar och golv
+  const g = ctx.createLinearGradient(0,0,0,H);
+  g.addColorStop(0,"#1a2a21"); g.addColorStop(1,"#0b120e");
+  ctx.fillStyle = g; ctx.fillRect(0,0,B,H);
+  ctx.fillStyle = "#2b2418"; ctx.fillRect(cx-R*1.45, cy-R*1.35, R*2.9, R*2.7); // kulfång
+  ctx.strokeStyle = "rgba(0,0,0,.4)"; ctx.lineWidth = 2;
+  for (let i=1;i<9;i++){ const y = cy-R*1.35 + i*R*0.3; ctx.beginPath(); ctx.moveTo(cx-R*1.45,y); ctx.lineTo(cx+R*1.45,y); ctx.stroke(); }
+}
+
+function ritaLuftTavla(){
+  const w = ring();
+  ctx.fillStyle = "#f4f1e8"; ctx.fillRect(cx-R*1.15, cy-R*1.15, R*2.3, R*2.3);
+  // svart spegel ringar 4–10
+  ctx.fillStyle = "#111"; ctx.beginPath(); ctx.arc(cx,cy,w*7,0,Math.PI*2); ctx.fill();
+  for (let n=1;n<=10;n++){
+    const r = w*(11-n);
+    ctx.beginPath(); ctx.arc(cx,cy,r,0,Math.PI*2);
+    ctx.strokeStyle = n>=4 ? "#f4f1e8" : "#111"; ctx.lineWidth = 1.5; ctx.stroke();
+    if (n<=8){
+      ctx.fillStyle = n>=4 ? "#f4f1e8" : "#111";
+      ctx.font = "600 " + Math.max(10, w*0.45) + "px system-ui, sans-serif"; ctx.textAlign="center"; ctx.textBaseline="middle";
+      const m = r - w/2;
+      ctx.fillText(n, cx, cy-m); ctx.fillText(n, cx, cy+m); ctx.fillText(n, cx-m, cy); ctx.fillText(n, cx+m, cy);
+    }
+  }
+  ctx.fillStyle = "#f4f1e8"; ctx.beginPath(); ctx.arc(cx,cy,w*0.25,0,Math.PI*2); ctx.fill(); // innertia-prick
+  // träffar
+  const hål = w*0.45;
+  spel.träffar.forEach((t,i) => {
+    const x = cx + t.x*R, y = cy + t.y*R, senast = i === spel.träffar.length-1;
+    ctx.beginPath(); ctx.arc(x,y,hål,0,Math.PI*2);
+    ctx.fillStyle = senast ? "rgba(242,194,48,.95)" : "rgba(220,60,60,.85)"; ctx.fill();
+    ctx.strokeStyle = "#fff"; ctx.lineWidth = 1.5; ctx.stroke();
+    ctx.fillStyle = "#000"; ctx.font = "700 " + Math.max(9, hål*0.9) + "px system-ui"; ctx.textAlign="center"; ctx.textBaseline="middle";
+    ctx.fillText(i+1, x, y+1);
+  });
+}
+
+function ritaFallmål(){
+  const pos = fallPositioner();
+  // vit tavla bakom
+  const w = pos[4].x - pos[0].x + pos[0].r*4;
+  ctx.fillStyle = "#f4f1e8"; ctx.fillRect(cx - w/2, cy - pos[0].r*2.2, w, pos[0].r*4.4);
+  pos.forEach((m,i) => {
+    const mål = spel.mål[i];
+    if (mål.fallen) mål.anim = Math.min(1, mål.anim + 0.08);
+    // fallen = vit lucka täcker (som riktiga fallmål)
+    ctx.beginPath(); ctx.arc(m.x, m.y, m.r, 0, Math.PI*2); ctx.fillStyle = "#111"; ctx.fill();
+    if (mål.anim > 0){
+      ctx.save(); ctx.beginPath(); ctx.arc(m.x, m.y, m.r+1, 0, Math.PI*2); ctx.clip();
+      ctx.fillStyle = "#fff"; ctx.fillRect(m.x-m.r-1, m.y-m.r-1, (m.r*2+2), (m.r*2+2)*mål.anim); ctx.restore();
+      ctx.beginPath(); ctx.arc(m.x, m.y, m.r, 0, Math.PI*2); ctx.strokeStyle="#111"; ctx.lineWidth=2; ctx.stroke();
+    }
+  });
+  spel.träffar.forEach(t => { if (!t.träff){ ctx.beginPath(); ctx.arc(cx+t.x, cy+t.y, 4, 0, Math.PI*2); ctx.fillStyle="rgba(220,60,60,.9)"; ctx.fill(); } });
+}
+
+function ritaSikte(p){
+  // diopter/ringsikte – mörkt runt om, ljus ring i mitten
+  const rr = R*0.33;
+  ctx.save();
+  ctx.beginPath(); ctx.rect(0,0,B,H); ctx.arc(p.x, p.y, rr*1.9, 0, Math.PI*2, true);
+  ctx.fillStyle = "rgba(0,0,0,.55)"; ctx.fill("evenodd");
+  ctx.beginPath(); ctx.arc(p.x, p.y, rr*1.9, 0, Math.PI*2); ctx.lineWidth = 10; ctx.strokeStyle = "rgba(0,0,0,.6)"; ctx.stroke();
+  // ringkorn
+  const kr = spel.gren === "fall" ? R*0.15 : ring()*7.6;
+  ctx.beginPath(); ctx.arc(p.x, p.y, kr, 0, Math.PI*2); ctx.lineWidth = Math.max(3, R*0.018); ctx.strokeStyle = "rgba(40,200,90,.9)"; ctx.stroke();
+  ctx.beginPath(); ctx.arc(p.x, p.y, 2, 0, Math.PI*2); ctx.fillStyle = "rgba(40,200,90,.9)"; ctx.fill();
+  ctx.restore();
+}
+
+function ritaPanel(t){
+  const g = GRENAR[spel.gren];
+  ctx.fillStyle = "rgba(0,0,0,.55)"; ctx.fillRect(0,0,B,54);
+  ctx.fillStyle = "#f2c230"; ctx.font = "700 20px system-ui"; ctx.textAlign="left"; ctx.textBaseline="middle";
+  ctx.fillText("Bringåsens SK · " + g.namn + " · " + STÄLL[spel.ställ].namn, 16, 27);
+  ctx.textAlign = "right"; ctx.fillStyle = "#f4f1e8";
+  let höger = "Skott " + Math.min(spel.skott, g.skott) + " / " + g.skott;
+  if (spel.gren !== "fall"){
+    const s = spel.träffar.reduce((a,b)=>a+b.v,0);
+    höger += "   Summa " + s.toFixed(1);
+    const sist = spel.träffar[spel.träffar.length-1];
+    if (sist) höger += "   Senast " + sist.v.toFixed(1);
+  } else {
+    höger += "   Träffar " + spel.mål.filter(m=>m.fallen).length;
+  }
+  if (spel.start){
+    const sek = ((spel.slut || performance.now()) - spel.start)/1000;
+    if (spel.gren === "snabb") höger += "   ⏱ " + Math.max(0, g.tid - sek).toFixed(1) + " s";
+    else if (spel.gren === "fall") höger += "   ⏱ " + sek.toFixed(1) + " s";
+  }
+  ctx.fillText(höger, B-16, 27);
+
+  // andningsmätare
+  const bx = 16, by = H-40, bw = Math.min(260, B*0.35), bh = 16;
+  ctx.fillStyle = "rgba(0,0,0,.55)"; ctx.fillRect(bx-6, by-28, bw+12, bh+40);
+  ctx.fillStyle = "#f4f1e8"; ctx.font = "600 14px system-ui"; ctx.textAlign="left";
+  ctx.fillText(andas ? (anda > 0.25 ? "Håller andan…" : "Andas! Släpp mellanslag") : "Andning (håll in mellanslag)", bx, by-14);
+  ctx.fillStyle = "#333"; ctx.fillRect(bx, by, bw, bh);
+  ctx.fillStyle = anda > 0.5 ? "#4caf50" : anda > 0.25 ? "#f2c230" : "#e05050";
+  ctx.fillRect(bx, by, bw*anda, bh);
+
+  ctx.textAlign="right"; ctx.fillStyle="rgba(244,241,232,.6)"; ctx.font="13px system-ui";
+  ctx.fillText("Esc = avbryt", B-16, H-16);
+}
+
+function ritaNedräkning(){
+  ctx.fillStyle = "rgba(0,0,0,.45)"; ctx.fillRect(0,0,B,H);
+  ctx.fillStyle = "#f2c230"; ctx.textAlign="center"; ctx.textBaseline="middle";
+  const n = Math.ceil(spel.nedräkning);
+  ctx.font = "800 " + (R*0.25) + "px system-ui";
+  ctx.fillText(n > 0 ? (n===3 ? "Ladda" : n===2 ? "Klart?" : "Eld!") : "Eld!", cx, cy);
+  ctx.font = "500 18px system-ui"; ctx.fillStyle = "#f4f1e8";
+  ctx.fillText("Håll in mellanslag för att hålla andan – klicka för att skjuta", cx, cy + R*0.25);
+}
+
+// ---------- Spel-loop ----------
+let förra = performance.now();
+function loop(nu){
+  const dt = Math.min(0.05, (nu - förra)/1000); förra = nu;
+  const t = (nu - tid0)/1000;
+  if (spel){
+    // andning
+    if (andas && anda > 0){
+      andaHållen += dt;
+      anda = Math.max(0, anda - dt/5.5);
+    } else {
+      andaHållen = Math.max(0, andaHållen - dt*2);
+      anda = Math.min(1, anda + dt/3.5);
+    }
+    let mål;
+    if (andas && anda > 0.25) mål = 0.5;             // stilla
+    else if (andas) mål = 1.9;                         // slut på luft – darrar
+    else mål = 1 + (1-anda)*0.6;                       // andas normalt
+    svajFaktor += (mål - svajFaktor) * Math.min(1, dt*3);
+    rekyl = Math.max(0, rekyl - dt*6);
+
+    if (spel.fas === "nedräkning"){
+      const före = Math.ceil(spel.nedräkning);
+      spel.nedräkning -= dt;
+      if (Math.ceil(spel.nedräkning) !== före && spel.nedräkning > 0) ljud("pip");
+      if (spel.nedräkning <= 0){ spel.fas = "skjuter"; spel.start = nu; ljud("pling"); }
+    }
+    if (spel.fas === "skjuter" && spel.gren === "snabb" && (nu - spel.start)/1000 >= GRENAR.snabb.tid) avsluta();
+
+    ritaBana();
+    if (spel.gren === "fall") ritaFallmål(); else ritaLuftTavla();
+    if (spel) {
+      if (spel.fas !== "klar") ritaSikte(sikte(t));
+      ritaPanel(t);
+      if (spel.fas === "nedräkning") ritaNedräkning();
+    }
+  } else {
+    ctx.fillStyle = "#14201a"; ctx.fillRect(0,0,B,H);
+  }
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
